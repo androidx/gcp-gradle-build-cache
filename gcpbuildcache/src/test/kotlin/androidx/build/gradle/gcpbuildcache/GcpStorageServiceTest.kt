@@ -37,12 +37,34 @@ class GcpStorageServiceTest {
             messageOnAuthenticationFailure = "Please re-authenticate",
             isPush = true,
             isEnabled = true,
-            sizeThreshold = 0L
         )
         storageService.use {
             val cacheKey = "test-store.txt"
             val contents = "The quick brown fox jumped over the lazy dog"
             val result = storageService.store(cacheKey, contents.toByteArray(Charsets.UTF_8))
+            assert(result)
+            storageService.delete(cacheKey)
+        }
+    }
+
+    @Test
+    fun testStoreBlobFromFile() {
+        assumeNotNull(serviceAccountPath)
+        val storageService = GcpStorageService(
+            projectId = PROJECT_ID,
+            bucketName = BUCKET_NAME,
+            gcpCredentials = ExportedKeyGcpCredentials(File(serviceAccountPath!!)),
+            messageOnAuthenticationFailure = "Please re-authenticate",
+            isPush = true,
+            isEnabled = true,
+        )
+        storageService.use {
+            val cacheKey = "test-store-from-file.txt"
+            val contents = "The quick brown fox jumped over the lazy dog"
+            val file = File.createTempFile("test-store", ".txt")
+            file.writeText(contents)
+            val result = storageService.store(cacheKey, file)
+            file.delete()
             assert(result)
             storageService.delete(cacheKey)
         }
@@ -58,7 +80,6 @@ class GcpStorageServiceTest {
             messageOnAuthenticationFailure = "Please re-authenticate",
             isPush = true,
             isEnabled = true,
-            sizeThreshold = 0L
         )
         storageService.use {
             val cacheKey = "test-load.txt"
@@ -73,6 +94,30 @@ class GcpStorageServiceTest {
     }
 
     @Test
+    fun testLoadBlob_largeEntry() {
+        assumeNotNull(serviceAccountPath)
+        val storageService = GcpStorageService(
+            projectId = PROJECT_ID,
+            bucketName = BUCKET_NAME,
+            gcpCredentials = ExportedKeyGcpCredentials(File(serviceAccountPath!!)),
+            messageOnAuthenticationFailure = "Please re-authenticate",
+            isPush = true,
+            isEnabled = true
+        )
+        storageService.use {
+            val cacheKey = "test-load-large.txt"
+            // Fill with a repeating byte, since a huge constant is impractical
+            val contents = ByteArray(LARGE_ENTRY_SIZE.toInt()) {
+                (it % 251).toByte()
+            }
+            assert(storageService.store(cacheKey, contents))
+            val input = storageService.load(cacheKey)!!
+            assert(input.readAllBytes().contentEquals(contents))
+            storageService.delete(cacheKey)
+        }
+    }
+
+    @Test
     fun testStoreBlob_noPushSupport() {
         assumeNotNull(serviceAccountPath)
         val storageService = GcpStorageService(
@@ -82,7 +127,6 @@ class GcpStorageServiceTest {
             messageOnAuthenticationFailure = "Please re-authenticate",
             isPush = false,
             isEnabled = true,
-            sizeThreshold = 0L
         )
         storageService.use {
             val cacheKey = "test-store-no-push.txt"
@@ -102,7 +146,6 @@ class GcpStorageServiceTest {
             messageOnAuthenticationFailure = "Please re-authenticate",
             isPush = true,
             isEnabled = true,
-            sizeThreshold = 0L
         )
         val readOnlyStorageService = GcpStorageService(
             projectId = PROJECT_ID,
@@ -111,7 +154,6 @@ class GcpStorageServiceTest {
             messageOnAuthenticationFailure = "Please re-authenticate",
             isPush = false,
             isEnabled = true,
-            sizeThreshold = 0L
         )
         storageService.use {
             readOnlyStorageService.use {
@@ -137,7 +179,6 @@ class GcpStorageServiceTest {
             messageOnAuthenticationFailure = "Please re-authenticate",
             isPush = true,
             isEnabled = false,
-            sizeThreshold = 0L
         )
         storageService.use {
             val cacheKey = "test-store-disabled.txt"
@@ -153,5 +194,8 @@ class GcpStorageServiceTest {
 
         // The Bucket Name
         private const val BUCKET_NAME = "androidx-gradle-build-cache-test"
+
+        // A size big enough that holding the entry in memory would be expensive
+        private const val LARGE_ENTRY_SIZE = 50 * 1024 * 1024L + 1
     }
 }

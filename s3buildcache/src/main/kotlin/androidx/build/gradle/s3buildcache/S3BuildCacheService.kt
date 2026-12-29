@@ -18,7 +18,10 @@
 package androidx.build.gradle.s3buildcache
 
 import androidx.build.gradle.core.FileSystemStorageService
+import androidx.build.gradle.core.StorageService
 import androidx.build.gradle.core.blobKey
+import androidx.build.gradle.core.containCacheError
+import androidx.build.gradle.core.store
 import org.gradle.api.logging.Logging
 import org.gradle.caching.BuildCacheEntryReader
 import org.gradle.caching.BuildCacheEntryWriter
@@ -27,7 +30,6 @@ import org.gradle.caching.BuildCacheService
 import software.amazon.awssdk.auth.credentials.*
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
-import java.io.ByteArrayOutputStream
 
 /**
  * The service that responds to Gradle's request to load and store results for a given
@@ -45,13 +47,14 @@ class S3BuildCacheService(
     isPush: Boolean,
     isEnabled: Boolean,
     reducedRedundancy: Boolean,
-    inTestMode: Boolean = false
+    inTestMode: Boolean = false,
+    storageService: StorageService? = null
 ) : BuildCacheService {
 
     private val client by lazy {
         clientOptions(credentials(credentials), region)
     }
-    private val storageService = if (inTestMode) {
+    private val storageService = storageService ?: if (inTestMode) {
         FileSystemStorageService(bucketName, isPush, isEnabled)
     } else {
         S3StorageService(bucketName, isPush, isEnabled, client, region, reducedRedundancy)
@@ -60,20 +63,20 @@ class S3BuildCacheService(
     override fun load(key: BuildCacheKey, reader: BuildCacheEntryReader): Boolean {
         logger.info("Loading ${key.blobKey()}")
         val cacheKey = key.blobKey()
-        val input = storageService.load(cacheKey) ?: return false
-        reader.readFrom(input)
-        return true
+        return containCacheError(logger, cacheKey) {
+            val input = storageService.load(cacheKey) ?: return false
+            reader.readFrom(input)
+            true
+        }
     }
 
     override fun store(key: BuildCacheKey, writer: BuildCacheEntryWriter) {
         if (writer.size == 0L) return // do not store empty entries into the cache
         logger.info("Storing ${key.blobKey()}")
         val cacheKey = key.blobKey()
-        val output = ByteArrayOutputStream()
-        output.use {
-            writer.writeTo(output)
+        containCacheError(logger, cacheKey) {
+            storageService.store(cacheKey, writer)
         }
-        storageService.store(cacheKey, output.toByteArray())
     }
 
     override fun close() {

@@ -18,13 +18,15 @@
 package androidx.build.gradle.gcpbuildcache
 
 import androidx.build.gradle.core.FileSystemStorageService
+import androidx.build.gradle.core.StorageService
 import androidx.build.gradle.core.blobKey
+import androidx.build.gradle.core.containCacheError
+import androidx.build.gradle.core.store
 import org.gradle.api.logging.Logging
 import org.gradle.caching.BuildCacheEntryReader
 import org.gradle.caching.BuildCacheEntryWriter
 import org.gradle.caching.BuildCacheKey
 import org.gradle.caching.BuildCacheService
-import java.io.ByteArrayOutputStream
 
 /**
  * The service that responds to Gradle's request to load and store results for a given
@@ -41,10 +43,11 @@ internal class GcpBuildCacheService(
     messageOnAuthenticationFailure: String,
     isPush: Boolean,
     isEnabled: Boolean,
-    inTestMode: Boolean = false
+    inTestMode: Boolean = false,
+    storageService: StorageService? = null
 ) : BuildCacheService {
 
-    private val storageService = if (inTestMode) {
+    private val storageService = storageService ?: if (inTestMode) {
         // Use an implementation backed by the File System when in test mode.
         FileSystemStorageService(bucketName, isPush, isEnabled)
     } else {
@@ -58,20 +61,20 @@ internal class GcpBuildCacheService(
     override fun load(key: BuildCacheKey, reader: BuildCacheEntryReader): Boolean {
         logger.info("Loading ${key.blobKey()}")
         val cacheKey = key.blobKey()
-        val input = storageService.load(cacheKey) ?: return false
-        reader.readFrom(input)
-        return true
+        return containCacheError(logger, cacheKey) {
+            val input = storageService.load(cacheKey) ?: return false
+            reader.readFrom(input)
+            true
+        }
     }
 
     override fun store(key: BuildCacheKey, writer: BuildCacheEntryWriter) {
         if (writer.size == 0L) return // do not store empty entries into the cache
         logger.info("Storing ${key.blobKey()}")
         val cacheKey = key.blobKey()
-        val output = ByteArrayOutputStream()
-        output.use {
-            writer.writeTo(output)
+        containCacheError(logger, cacheKey) {
+            storageService.store(cacheKey, writer)
         }
-        storageService.store(cacheKey, output.toByteArray())
     }
 
     fun validateConfiguration() {
