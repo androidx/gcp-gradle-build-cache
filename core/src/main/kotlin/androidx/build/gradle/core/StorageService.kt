@@ -71,14 +71,6 @@ interface StorageService : Closeable {
      * Checks of the current configuration is valid. Throws an exception if the state is bad.
      */
     fun validateConfiguration()
-
-    companion object {
-        /**
-         * Entries bigger than this size are handled through a file, instead of being held
-         * in memory.
-         */
-        const val BLOB_SIZE_THRESHOLD = 50 * 1024 * 1024L
-    }
 }
 
 /**

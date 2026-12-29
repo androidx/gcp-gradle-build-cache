@@ -17,8 +17,6 @@
 
 package androidx.build.gradle.gcpbuildcache
 
-import androidx.build.gradle.core.FileHandleInputStream
-import androidx.build.gradle.core.FileHandleInputStream.Companion.handleInputStream
 import androidx.build.gradle.core.StorageService
 import com.google.api.gax.retrying.RetrySettings
 import com.google.auth.oauth2.GoogleCredentials
@@ -28,6 +26,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.logging.Logging
 import java.io.File
 import java.io.InputStream
+import java.nio.channels.Channels
 
 /**
  * An implementation of the [StorageService] that is backed by Google Cloud Storage.
@@ -38,8 +37,7 @@ internal class GcpStorageService(
     gcpCredentials: GcpCredentials,
     messageOnAuthenticationFailure: String,
     override val isPush: Boolean,
-    override val isEnabled: Boolean,
-    private val sizeThreshold: Long = StorageService.BLOB_SIZE_THRESHOLD
+    override val isEnabled: Boolean
 ) : StorageService {
 
     private val storageOptions by lazy {
@@ -53,7 +51,7 @@ internal class GcpStorageService(
         }
         val blobId = BlobId.of(bucketName, cacheKey)
         logger.info("Loading $cacheKey from ${blobId.name}")
-        return load(storageOptions, blobId, sizeThreshold)
+        return load(storageOptions, blobId)
     }
 
     override fun store(cacheKey: String, contents: ByteArray): Boolean {
@@ -133,24 +131,16 @@ internal class GcpStorageService(
         // Need full control for updating metadata
         private const val STORAGE_FULL_CONTROL = "https://www.googleapis.com/auth/devstorage.full_control"
 
-        private const val BUFFER_SIZE = 32 * 1024 * 1024
-
-        private fun load(storage: StorageOptions?, blobId: BlobId, sizeThreshold: Long): InputStream? {
+        private fun load(storage: StorageOptions?, blobId: BlobId): InputStream? {
             if (storage == null) return null
             return try {
                 val blob = storage.service.get(blobId) ?: return null
                 return if (blob.size == 0L) {
                     // return empty entries as a cache miss
                     null
-                } else if (blob.size > sizeThreshold) {
-                    val path = FileHandleInputStream.create()
-                    blob.downloadTo(path)
-                    // Always return a buffered stream
-                    path.handleInputStream()
-                        .buffered(bufferSize = BUFFER_SIZE)
                 } else {
-                    blob.getContent().inputStream()
-                        .buffered(bufferSize = BUFFER_SIZE)
+                    // Stream the blob through its read channel, so entries are never fully held in memory
+                    Channels.newInputStream(blob.reader()).buffered()
                 }
             } catch (storageException: StorageException) {
                 logger.debug("Unable to load Blob ($blobId)", storageException)
