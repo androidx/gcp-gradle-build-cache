@@ -25,6 +25,7 @@ import org.junit.Test
 import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
+import java.io.File
 import java.net.URI
 
 /**
@@ -65,13 +66,34 @@ class S3StorageServiceTest {
             client = client,
             isPush = true,
             isEnabled = true,
-            reducedRedundancy = true,
-            sizeThreshold = SIZE_THRESHOLD
+            reducedRedundancy = true
         )
         storageService.use {
             val cacheKey = "test-store.txt"
             val contents = "The quick brown fox jumps over the lazy dog"
             val result = storageService.store(cacheKey, contents.toByteArray(Charsets.UTF_8))
+            assert(result)
+            storageService.delete(cacheKey)
+        }
+    }
+
+    @Test
+    fun testStoreBlobFromFile() {
+        val storageService = S3StorageService(
+            region = REGION,
+            bucketName = BUCKET_NAME,
+            client = client,
+            isPush = true,
+            isEnabled = true,
+            reducedRedundancy = true
+        )
+        storageService.use {
+            val cacheKey = "test-store-from-file.txt"
+            val contents = "The quick brown fox jumps over the lazy dog"
+            val file = File.createTempFile("test-store", ".txt")
+            file.writeText(contents)
+            val result = storageService.store(cacheKey, file)
+            file.delete()
             assert(result)
             storageService.delete(cacheKey)
         }
@@ -85,8 +107,7 @@ class S3StorageServiceTest {
             client = client,
             isPush = true,
             isEnabled = true,
-            reducedRedundancy = true,
-            sizeThreshold = SIZE_THRESHOLD
+            reducedRedundancy = true
         )
         storageService.use {
             val cacheKey = "test-load.txt"
@@ -108,8 +129,7 @@ class S3StorageServiceTest {
             client = client,
             isPush = false,
             isEnabled = true,
-            reducedRedundancy = true,
-            sizeThreshold = SIZE_THRESHOLD
+            reducedRedundancy = true
         )
         storageService.use {
             val cacheKey = "test-store-no-push.txt"
@@ -127,8 +147,7 @@ class S3StorageServiceTest {
             client = client,
             isPush = true,
             isEnabled = true,
-            reducedRedundancy = true,
-            sizeThreshold = SIZE_THRESHOLD
+            reducedRedundancy = true
         )
         val readOnlyStorageService = S3StorageService(
             region = REGION,
@@ -136,8 +155,7 @@ class S3StorageServiceTest {
             client = client,
             isPush = false,
             isEnabled = true,
-            reducedRedundancy = true,
-            sizeThreshold = SIZE_THRESHOLD
+            reducedRedundancy = true
         )
         storageService.use {
             readOnlyStorageService.use {
@@ -161,8 +179,7 @@ class S3StorageServiceTest {
             client = client,
             isPush = true,
             isEnabled = false,
-            reducedRedundancy = true,
-            sizeThreshold = SIZE_THRESHOLD
+            reducedRedundancy = true
         )
         storageService.use {
             val cacheKey = "test-store-disabled.txt"
@@ -176,6 +193,5 @@ class S3StorageServiceTest {
 
         private const val REGION = "us-east-1"
         private const val BUCKET_NAME = "bucket-name"
-        private const val SIZE_THRESHOLD = 50 * 1024 * 1024L
     }
 }
