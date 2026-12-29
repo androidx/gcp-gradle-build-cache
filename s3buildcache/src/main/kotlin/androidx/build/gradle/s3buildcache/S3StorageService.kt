@@ -156,7 +156,7 @@ class S3StorageService(
                 if (blob.contentLength() == 0L) return null // return empty entries as a cache miss
                 inputStream
             } catch (e: Exception) {
-                logger.debug("Unable to load $request", e)
+                logger.warn("Unable to load $request", e)
                 null
             }
         }
@@ -170,7 +170,7 @@ class S3StorageService(
                 client.putObject(request, RequestBody.fromBytes(contents))
                 true
             } catch (e: Exception) {
-                logger.debug("Unable to store $request", e)
+                logger.warn("Unable to store $request", e)
                 false
             }
         }
@@ -184,7 +184,7 @@ class S3StorageService(
                 client.putObject(request, RequestBody.fromFile(contents))
                 true
             } catch (e: Exception) {
-                logger.debug("Unable to store $request", e)
+                logger.warn("Unable to store $request", e)
                 false
             }
         }

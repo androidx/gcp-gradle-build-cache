@@ -143,7 +143,7 @@ internal class GcpStorageService(
                     Channels.newInputStream(blob.reader()).buffered()
                 }
             } catch (storageException: StorageException) {
-                logger.debug("Unable to load Blob ($blobId)", storageException)
+                logger.warn("Unable to load Blob ($blobId)", storageException)
                 null
             }
         }
@@ -155,7 +155,7 @@ internal class GcpStorageService(
                 storage.service.createFrom(blobInfo, contents.inputStream())
                 true
             } catch (storageException: StorageException) {
-                logger.debug("Unable to store Blob ($blobId)", storageException)
+                logger.warn("Unable to store Blob ($blobId)", storageException)
                 false
             }
         }
@@ -167,7 +167,7 @@ internal class GcpStorageService(
                 storage.service.createFrom(blobInfo, contents.toPath())
                 true
             } catch (storageException: StorageException) {
-                logger.debug("Unable to store Blob ($blobId)", storageException)
+                logger.warn("Unable to store Blob ($blobId)", storageException)
                 false
             }
         }
