@@ -19,12 +19,12 @@ package androidx.build.gradle.gcpbuildcache
 
 import androidx.build.gradle.core.FileSystemStorageService
 import androidx.build.gradle.core.blobKey
+import androidx.build.gradle.core.store
 import org.gradle.api.logging.Logging
 import org.gradle.caching.BuildCacheEntryReader
 import org.gradle.caching.BuildCacheEntryWriter
 import org.gradle.caching.BuildCacheKey
 import org.gradle.caching.BuildCacheService
-import java.io.ByteArrayOutputStream
 
 /**
  * The service that responds to Gradle's request to load and store results for a given
@@ -67,11 +67,7 @@ internal class GcpBuildCacheService(
         if (writer.size == 0L) return // do not store empty entries into the cache
         logger.info("Storing ${key.blobKey()}")
         val cacheKey = key.blobKey()
-        val output = ByteArrayOutputStream()
-        output.use {
-            writer.writeTo(output)
-        }
-        storageService.store(cacheKey, output.toByteArray())
+        storageService.store(cacheKey, writer)
     }
 
     fun validateConfiguration() {

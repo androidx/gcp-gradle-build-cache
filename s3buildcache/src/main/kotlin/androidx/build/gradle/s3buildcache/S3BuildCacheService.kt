@@ -19,6 +19,7 @@ package androidx.build.gradle.s3buildcache
 
 import androidx.build.gradle.core.FileSystemStorageService
 import androidx.build.gradle.core.blobKey
+import androidx.build.gradle.core.store
 import org.gradle.api.logging.Logging
 import org.gradle.caching.BuildCacheEntryReader
 import org.gradle.caching.BuildCacheEntryWriter
@@ -27,7 +28,6 @@ import org.gradle.caching.BuildCacheService
 import software.amazon.awssdk.auth.credentials.*
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
-import java.io.ByteArrayOutputStream
 
 /**
  * The service that responds to Gradle's request to load and store results for a given
@@ -69,11 +69,7 @@ class S3BuildCacheService(
         if (writer.size == 0L) return // do not store empty entries into the cache
         logger.info("Storing ${key.blobKey()}")
         val cacheKey = key.blobKey()
-        val output = ByteArrayOutputStream()
-        output.use {
-            writer.writeTo(output)
-        }
-        storageService.store(cacheKey, output.toByteArray())
+        storageService.store(cacheKey, writer)
     }
 
     override fun close() {

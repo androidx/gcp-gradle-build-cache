@@ -26,6 +26,7 @@ import com.google.cloud.http.HttpTransportOptions
 import com.google.cloud.storage.*
 import org.gradle.api.GradleException
 import org.gradle.api.logging.Logging
+import java.io.File
 import java.io.InputStream
 
 /**
@@ -38,7 +39,7 @@ internal class GcpStorageService(
     messageOnAuthenticationFailure: String,
     override val isPush: Boolean,
     override val isEnabled: Boolean,
-    private val sizeThreshold: Long = BLOB_SIZE_THRESHOLD
+    private val sizeThreshold: Long = StorageService.BLOB_SIZE_THRESHOLD
 ) : StorageService {
 
     private val storageOptions by lazy {
@@ -56,6 +57,22 @@ internal class GcpStorageService(
     }
 
     override fun store(cacheKey: String, contents: ByteArray): Boolean {
+        if (!isEnabled) {
+            logger.info("Not Enabled")
+            return false
+        }
+
+        if (!isPush) {
+            logger.info("No push support")
+            return false
+        }
+        val blobId = BlobId.of(bucketName, cacheKey)
+
+        logger.info("Storing $cacheKey into ${blobId.name}")
+        return store(storageOptions, blobId, contents)
+    }
+
+    override fun store(cacheKey: String, contents: File): Boolean {
         if (!isEnabled) {
             logger.info("Not Enabled")
             return false
@@ -116,7 +133,6 @@ internal class GcpStorageService(
         // Need full control for updating metadata
         private const val STORAGE_FULL_CONTROL = "https://www.googleapis.com/auth/devstorage.full_control"
 
-        private const val BLOB_SIZE_THRESHOLD = 50 * 1024 * 1024L
         private const val BUFFER_SIZE = 32 * 1024 * 1024
 
         private fun load(storage: StorageOptions?, blobId: BlobId, sizeThreshold: Long): InputStream? {
@@ -147,6 +163,18 @@ internal class GcpStorageService(
             val blobInfo = BlobInfo.newBuilder(blobId).build()
             return try {
                 storage.service.createFrom(blobInfo, contents.inputStream())
+                true
+            } catch (storageException: StorageException) {
+                logger.debug("Unable to store Blob ($blobId)", storageException)
+                false
+            }
+        }
+
+        private fun store(storage: StorageOptions?, blobId: BlobId, contents: File): Boolean {
+            if (storage == null) return false
+            val blobInfo = BlobInfo.newBuilder(blobId).build()
+            return try {
+                storage.service.createFrom(blobInfo, contents.toPath())
                 true
             } catch (storageException: StorageException) {
                 logger.debug("Unable to store Blob ($blobId)", storageException)
